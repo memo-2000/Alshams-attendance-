@@ -1,0 +1,47 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{db}/documents {
+    function signedIn() { return request.auth != null; }
+    function me() { return get(/databases/$(db)/documents/users/$(request.auth.uid)).data; }
+    function isAdmin() { return signedIn() && me().role == 'admin'; }
+    // نطاق تقريبي (مربع) حول الموقع الثابت: نصف القطر + 60م
+    function siteOk(d, sid) {
+      let s = get(/databases/$(db)/documents/sites/$(sid)).data;
+      return math.abs(d.lat - s.lat) < (s.radius + 60) / 111000.0
+          && math.abs(d.lng - s.lng) < (s.radius + 60) / 94000.0;
+    }
+    function inRange(d) {
+      let u = me();
+      return u.kind != 'ثابت' || !('siteId' in u) || u.siteId == '' || siteOk(d, u.siteId);
+    }
+
+    match /users/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || isAdmin());
+      allow create, delete: if isAdmin();
+      // الموظف يقدر يربط جهازه أول مرة فقط
+      allow update: if isAdmin() || (request.auth.uid == uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['deviceId'])
+        && (!('deviceId' in resource.data) || resource.data.deviceId == ''));
+    }
+    match /sites/{id} {
+      allow read: if signedIn();
+      allow write: if isAdmin();
+    }
+    match /records/{id} {
+      allow read: if signedIn() && (resource.data.uid == request.auth.uid || isAdmin());
+      allow create: if isAdmin() || (signedIn()
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.manual == false
+        && request.resource.data.device == me().deviceId
+        && request.resource.data.srv == request.time
+        && request.resource.data.ts <= request.time.toMillis() + 300000
+        && inRange(request.resource.data));
+      allow update, delete: if isAdmin();
+    }
+    match /selfies/{id} {
+      allow read: if signedIn() && (resource.data.uid == request.auth.uid || isAdmin());
+      allow create: if signedIn() && request.resource.data.uid == request.auth.uid;
+      allow delete: if isAdmin();
+    }
+  }
+}
