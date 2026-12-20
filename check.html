@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>فحص الاتصال</title>
+<style>body{font-family:Tahoma,Arial,sans-serif;background:#0c3335;color:#f1f8f8;padding:14px;max-width:640px;margin:auto}
+input,button{width:100%;padding:12px;margin:6px 0;font-size:16px;border-radius:10px;border:1px solid #2a7479;background:#124548;color:#fff;font-family:inherit}
+button{background:#ffb91c;color:#0c3335;font-weight:bold;border:0}.s{padding:8px;margin:6px 0;border-radius:8px;background:#124548;font-size:14px;line-height:1.7;word-break:break-word}.ok{border-right:5px solid #3ecf8e}.bad{border-right:5px solid #ff6b6b}</style></head>
+<body><h2>🔧 فحص اتصال Firebase</h2>
+<input id="e" type="email" placeholder="البريد الإلكتروني" dir="ltr"><input id="p" type="password" placeholder="كلمة السر">
+<button id="go">ابدأ الفحص</button><div id="o"></div>
+<script type="module">
+const o=document.getElementById("o");
+function log(ok,t){const d=document.createElement("div");d.className="s "+(ok?"ok":"bad");d.textContent=(ok?"✅ ":"❌ ")+t;o.appendChild(d)}
+document.getElementById("go").onclick=async()=>{o.textContent="";
+ let cfg;try{cfg=(await import("./firebase-config.js")).cfg;
+  const ph=Object.values(cfg).some(v=>String(v).includes("PASTE"));
+  log(!ph,ph?"ملف firebase-config.js لسه فيه كلمة PASTE: لازم تبدل القيم":"تم قراءة الإعدادات: projectId = "+cfg.projectId+" | authDomain = "+cfg.authDomain);
+  if(ph)return;
+  log(/^AIza/.test(cfg.apiKey),/^AIza/.test(cfg.apiKey)?"شكل apiKey سليم":"apiKey شكله غريب (المفروض يبدأ بـ AIza)");
+ }catch(e){log(false,"تعذر تحميل firebase-config.js: "+e.message);return}
+ let A,F,auth,db;
+ try{const V="https://www.gstatic.com/firebasejs/10.14.1/";A=await import(V+"firebase-app.js");const AU=await import(V+"firebase-auth.js");F=await import(V+"firebase-firestore.js");
+  const app=A.initializeApp(cfg,"chk"+Date.now());auth=AU.getAuth(app);db=F.getFirestore(app);log(true,"تم تحميل مكتبات Firebase");
+  const c=await AU.signInWithEmailAndPassword(auth,document.getElementById("e").value.trim(),document.getElementById("p").value);
+  log(true,"تسجيل الدخول نجح. UID = "+c.user.uid);
+  try{const s=await F.getDoc(F.doc(db,"users",c.user.uid));
+   if(s.exists()){const d=s.data();log(true,"ملف المستخدم موجود. role = "+d.role+" | kind = "+d.kind)}
+   else log(false,"لا يوجد مستند في المجموعة users (بحروف صغيرة) باسم هذا الـ UID. اسم المستند لازم يكون: "+c.user.uid)}
+  catch(e){log(false,"فشل قراءة ملف المستخدم: "+(e.code||e.message)+" — لو permission-denied يبقى قواعد الأمان محتاجة تتنشر/تتصلح")}
+ }catch(e){const c=e.code||"";let h="";
+  if(/invalid-credential|wrong-password|user-not-found/.test(c))h=" (البريد أو كلمة السر غير صحيحة، أو المستخدم مش موجود في Authentication)";
+  else if(/operation-not-allowed/.test(c))h=" (فعّل Email/Password من Authentication > Sign-in method)";
+  else if(/unauthorized-domain/.test(c))h=" (أضف دومين الاستضافة في Authorized domains)";
+  else if(/api-key/.test(c))h=" (apiKey غير صحيح)";else if(/network/.test(c))h=" (مشكلة اتصال)";
+  log(false,"خطأ: "+(c||e.message)+h)}
+};
+</script></body></html>
